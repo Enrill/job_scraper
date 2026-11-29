@@ -116,6 +116,34 @@ def saramin_list(keyword: str, page: int = 1):
     return jobs
 
 
+_SARAMIN_FREE_LABELS = [
+    ("우대", r"우대\s*사항|이런\s*분이면\s*더\s*좋|Preferred"),
+    ("자격", r"자격\s*요건|지원\s*자격|필수\s*요건|이런\s*분을\s*찾|Qualifications|Requirements"),
+    ("업무", r"주요\s*업무|담당\s*업무|하는\s*일|이런\s*일을|Responsibilities"),
+    ("끝", r"근무\s*조건|근무\s*형태|전형\s*절차|복리\s*후생|혜택|접수\s*방법|채용\s*절차"),
+]
+
+
+def _saramin_free_sections(text: str, limit: int = 600):
+    """자유 양식 본문 텍스트를 라벨 위치로 잘라 (주요업무, 자격요건, 우대사항) 반환.
+    라벨을 못 찾으면 본문 앞부분을 '(상세요강 원문 발췌)'로 주요업무에 넣는다."""
+    marks = []
+    for key, pat in _SARAMIN_FREE_LABELS:
+        m = re.search(pat, text)
+        if m:
+            marks.append((m.start(), m.end(), key))
+    marks.sort()
+    out = {"업무": "", "자격": "", "우대": ""}
+    for i, (st, en, key) in enumerate(marks):
+        if key == "끝":
+            continue
+        nxt = marks[i + 1][0] if i + 1 < len(marks) else len(text)
+        out[key] = text[en:nxt].strip(" :：-")[:limit]
+    if not any(out.values()) and text.strip():
+        out["업무"] = "(상세요강 원문 발췌) " + text[:limit]
+    return out["업무"], out["자격"], out["우대"]
+
+
 def saramin_detail(job: dict):
     resp = requests.get(job["detail_url"], headers=HEADERS, timeout=15)
     if resp.status_code != 200:
@@ -147,6 +175,12 @@ def saramin_detail(job: dict):
     duty = fields.get("주요업무", "") or fields.get("담당업무", "")
     qualification = fields.get("자격요건", "") or fields.get("지원자격", "")
     preferred = fields.get("우대사항", "")
+
+    # (2026-11-29) 자유 양식 공고: info-block/dl 없이 .user_content에 본문만 있는 경우
+    if not (duty or qualification or preferred):
+        uc = soup.select_one(".user_content")
+        if uc:
+            duty, qualification, preferred = _saramin_free_sections(uc.get_text(" ", strip=True))
 
     deadline = ""
     meta_desc = soup.find("meta", attrs={"name": "description"})
