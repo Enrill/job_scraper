@@ -33,8 +33,10 @@ def grade_from_score(score: int) -> str:
 
 
 def sort_key(row):
+    """지원 이력(지원완료/서류탈락) 행을 맨 위로, 각 그룹 안에서는 마감일 오름차순(날짜 아닌 값은 뒤)."""
+    group = 0 if row[STATUS] in ("지원완료", "서류탈락") else 1
     d = row[DEADLINE]
-    return (0, d) if DATE_RE.fullmatch(d or "") else (1, "")
+    return (group, 0, d) if DATE_RE.fullmatch(d or "") else (group, 1, "")
 
 
 def row_color(row, history, today):
