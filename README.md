@@ -37,6 +37,7 @@ job_scraper/
 │   └─ work/           14일 지난 임시 작업 폴더
 ├─ work/           ← 그날 임시 스크립트 (work/YYYY-MM-DD/), 모르는 파일은 work/unsorted/
 ├─ config/         ← local.json(개인 설정, 비공개) / local.example.json
+├─ applications/   ← 공고별 이력서 진단·공고 분석·면접 준비 결과 (비공개, 자동 이동 없음)
 ├─ resume/ templates/ olist-repurchase-analysis/  (비공개)
 ```
 
