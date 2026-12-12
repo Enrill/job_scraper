@@ -40,6 +40,15 @@ SEL, DEL, SRC, COMP, TITLE, FIT, REASON, DEADLINE, LINK, FOUND, STATUS, APPLIED,
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 NO_DATE_DEADLINES = ("채용 시 마감", "상시 채용", "")
 
+# 마감·지원 불가 판정 문구 (2026-12-11). 사람인 "본 채용정보는 마감 되었습니다",
+# 잡코리아 접수 박스 "마감되었습니다."(열린 공고는 "남은 기간"), 인디스워크 "…마감된 공고 혹은 비공개입니다"
+CLOSED_RE = re.compile(r"마감\s?되었습니다|비공개입니다|모집이\s?마감|채용이\s?마감|삭제된 공고|존재하지 않는 공고")
+
+
+def closed_hits(html: str) -> list[str]:
+    return sorted(set(m.group(0) for m in CLOSED_RE.finditer(html or "")))
+
+
 UA_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                   "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"

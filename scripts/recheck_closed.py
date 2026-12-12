@@ -1,4 +1,5 @@
-"""[정리 3단계] "채용 시 마감"/"상시 채용"/빈 값 미지원 행 원문 재확인.
+"""[정리 3단계] 미지원 행 원문 재확인 — 마감일 형식과 관계없이 전부 (2026-12-11 확대).
+마감일이 미래 날짜로 적혀 있어도 조기 마감된 공고가 많아서 날짜 행도 함께 확인한다.
 
 사용: python scripts/recheck_closed.py [--date YYYY-MM-DD]
 입력: data/snapshots/sheet_snapshot_YYYYMMDD.json (먼저 sheet_snapshot.py 실행)
@@ -11,12 +12,10 @@ import time
 
 import requests
 
-from common import (COMP, DEADLINE, LINK, NO_DATE_DEADLINES, SRC, STATUS, TITLE, UA_HEADERS,
+from common import (closed_hits, COMP, DEADLINE, LINK, NO_DATE_DEADLINES, SRC, STATUS, TITLE, UA_HEADERS,
                     date_arg_parser, ensure_dirs, load_json, norm_company, pad_rows, parse_day,
                     recheck_path, save_json, snapshot_path)
 
-CLOSED_PATTERNS = ["마감되었습니다", "접수마감", "마감된 공고", "비공개입니다",
-                   "모집이 마감", "채용이 마감", "존재하지 않는", "삭제된 공고"]
 
 
 def fetch_text(link: str) -> tuple[int, str]:
@@ -39,7 +38,8 @@ def main():
     if snap is None:
         raise SystemExit("스냅샷이 없습니다. 먼저 python scripts/sheet_snapshot.py 실행")
     rows = pad_rows(snap[1:])
-    targets = [r for r in rows if r[STATUS] == "미지원" and r[DEADLINE] in NO_DATE_DEADLINES]
+    targets = [r for r in rows if r[STATUS] == "미지원"
+               and not (r[DEADLINE] not in NO_DATE_DEADLINES and r[DEADLINE] < today.isoformat())]
     print(f"재확인 대상: {len(targets)}건 (전부 확인)")
 
     results = []
@@ -47,7 +47,7 @@ def main():
         item = {"source": r[SRC], "company": r[COMP], "title": r[TITLE], "link": r[LINK]}
         try:
             status, text = fetch_text(r[LINK])
-            hits = [p for p in CLOSED_PATTERNS if p in text]
+            hits = closed_hits(text)
             key = norm_company(r[COMP], loose=True)[:4]
             item.update(status=status, hits=hits, company_found=bool(key) and key in text,
                         closed=bool(hits) or status == 404, len=len(text))

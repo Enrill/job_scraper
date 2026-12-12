@@ -23,7 +23,7 @@ import time
 import requests
 from bs4 import BeautifulSoup
 
-from common import (LINK, UA_HEADERS, date_arg_parser, ensure_dirs, latest_snapshot, load_json,
+from common import (DATE_RE, LINK, UA_HEADERS, closed_hits, date_arg_parser, ensure_dirs, latest_snapshot, load_json,
                     norm_company, norm_title, pad_rows, parse_day, raw_path, save_json,
                     snapshot_path, stats_path)
 
@@ -203,6 +203,7 @@ def saramin_detail(job: dict):
         "마감일": deadline,
         "공고링크": job["detail_url"],
         "경력조건_목록": job.get("cond_text", ""),
+        "마감_표시": bool(closed_hits(resp.text)),
     }
 
 
@@ -322,6 +323,7 @@ def jobkorea_detail(job: dict):
         "마감일": deadline,
         "공고링크": job["detail_url"],
         "경력조건_목록": job.get("cond_text", ""),
+        "마감_표시": bool(closed_hits(resp.text)),
     }
 
 
@@ -512,6 +514,16 @@ def jobkorea_detail_full(job: dict):
     return d
 
 
+def closed_reason(d: dict, today_iso: str) -> str:
+    """이미 마감됐거나 지원할 수 없는 공고면 사유를 돌려준다 (2026-12-11). 수집 단계에서 바로 뺀다."""
+    if d.pop("마감_표시", False):
+        return "이미 마감/비공개 표시"
+    dl = d.get("마감일", "")
+    if DATE_RE.fullmatch(dl or "") and dl < today_iso:
+        return f"마감일 지남({dl})"
+    return ""
+
+
 def collect_site(name, keywords, list_fn, detail_fn, pages, max_n, sheet_links, stats, rows):
     st = stats.setdefault(name, {"목록": 0, "중복(검색어간)": 0, "시트에_이미_있음": 0, "신입필터_제외": 0,
                                  "공고명_제외": 0, "상세_수집": 0, "경력_제외": 0, "최종_후보": 0})
@@ -569,6 +581,11 @@ def collect_site(name, keywords, list_fn, detail_fn, pages, max_n, sheet_links, 
         if not d:
             continue
         st["상세_수집"] += 1
+        why_closed = closed_reason(d, stats["date"])
+        if why_closed:
+            st["마감_제외"] = st.get("마감_제외", 0) + 1
+            stats["제외_목록"].append(f"{name} | {d['회사명']} | {d['공고제목']} | {why_closed}")
+            continue
         gap = detail_experience_gap(d)
         if gap:
             st["경력_제외"] += 1
@@ -616,9 +633,10 @@ def main():
                 print(f"    [실패] {j['detail_url']}: {e}")
                 d = None
             time.sleep(REQUEST_DELAY)
-            if d and d.pop("마감_표시", False):
+            why_closed = closed_reason(d, stats["date"]) if d else ""
+            if why_closed:
                 st["마감_제외"] = st.get("마감_제외", 0) + 1
-                stats["제외_목록"].append(f"인디스워크 | {d['회사명']} | {d['공고제목']} | 이미 마감/비공개 표시")
+                stats["제외_목록"].append(f"인디스워크 | {d['회사명']} | {d['공고제목']} | {why_closed}")
                 d = None
             if d:
                 st["상세_수집"] += 1

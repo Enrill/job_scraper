@@ -107,7 +107,7 @@ def main():
             if DATE_RE.fullmatch(r[DEADLINE] or "") and parse_day(r[DEADLINE]) < today:
                 res["removed_expired"].append([r[COMP], r[TITLE], r[DEADLINE]])
                 continue
-            if r[LINK] in closed_links and r[DEADLINE] in NO_DATE_DEADLINES:
+            if r[LINK] in closed_links:  # 2026-12-11: 날짜가 미래여도 실제 마감이면 삭제
                 res["removed_closed"].append([r[COMP], r[TITLE]])
                 continue
         kept.append(r)
